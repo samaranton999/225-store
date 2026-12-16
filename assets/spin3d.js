@@ -68,11 +68,10 @@
   async function start(root) {
     const cv = root.querySelector('canvas'), still = matchMedia('(prefers-reduced-motion: reduce)');
     const g = cv.getContext('webgl2', { alpha: true, antialias: true, premultipliedAlpha: true, powerPreference: 'high-performance' }); if (!g) return;
-    let objs = {}, asp, dead = false, busy = false, seen = true, raf = 0, t0 = 0, last = 0;
-    const paused = () => root.hasAttribute('data-paused'); // пауза — кнопка на сайті магазину (на холсті її немає)
+    let objs = {}, asp, dead = false, busy = false, seen = true, raf = 0, t0 = 0;
     const pics = () => [...root.querySelectorAll('[data-item]')].filter(e => e.offsetWidth);
     const load = async () => { asp ||= await textures(g); for (const e of pics()) if (!objs[e.dataset.item]) objs[e.dataset.item] = await build(g, e.dataset.item); };
-    const draw = now => { t0 ||= now; const sec = +root.dataset.at || (now - t0) / 1000; last = sec; // рух починається з того самого кадру, що й картинка
+    const draw = now => { t0 ||= now; const sec = +root.dataset.at || (now - t0) / 1000; // рух починається з того самого кадру, що й картинка
      
       const W = cv.clientWidth, H = cv.clientHeight, D = Math.min(Math.max(devicePixelRatio || 1, 2), 2.5) /* і на звичайному екрані малюємо вдвічі більше — рівні краї */, w = Math.round(W * D), h = Math.round(H * D); if (!w || !h) return;
       if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
@@ -85,16 +84,12 @@
       root.classList.add('is-3d');
     };
     const tick = now => { raf = 0; if (dead || !root.isConnected) return; if (pics().some(e => !objs[e.dataset.item])) { run(); return; } draw(now); go(); };
-    const go = () => { if (!raf && !dead && !busy && seen && !still.matches && !paused()) raf = requestAnimationFrame(tick); };
+    const go = () => { if (!raf && !dead && !busy && seen && !still.matches) raf = requestAnimationFrame(tick); };
     const run = async () => { if (busy) return; busy = true; try { await load(); } catch (e) { // busy: друге завантаження поруч із першим псує стан WebGL
       console.warn('spin3d:', e.message); dead = true; root.classList.remove('is-3d'); return; } finally { busy = false; } root.dataset.ready = Object.values(objs).map(o => o.verts).join(); go(); };
     cv.addEventListener('webglcontextlost', e => { e.preventDefault(); dead = true; root.classList.remove('is-3d'); }); cv.addEventListener('webglcontextrestored', () => { objs = {}; asp = null; dead = false; run(); });
     still.addEventListener('change', () => still.matches ? root.classList.remove('is-3d') : run());
     new IntersectionObserver(([e]) => { seen = e.isIntersecting; go(); }).observe(root);
-    // data-paused: рух стоїть на поточному кадрі; знято — іде далі з того самого кадру (до першого кадру — з початку)
-    new MutationObserver(() => { if (paused()) { if (raf) cancelAnimationFrame(raf); raf = 0; if (root.classList.contains('is-3d')) root.dataset.at = String(last || 1e-3); }
-      else { const at = +root.dataset.at || 0; delete root.dataset.at; t0 = performance.now() - at * 1000; go(); } }).observe(root, { attributes: true, attributeFilter: ['data-paused'] });
-    addEventListener('resize', () => { if (paused() && !dead && root.classList.contains('is-3d')) requestAnimationFrame(draw); }); // зупинений кадр під новий розмір
     if (!still.matches) run();
   }
   const known = new WeakSet(), find = () => { for (const e of document.querySelectorAll('[data-spin3d]')) if (!known.has(e) && e.querySelector('canvas')) { known.add(e); start(e); } };
